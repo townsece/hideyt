@@ -1,16 +1,19 @@
 const thumbnailPath = "#contents ytd-rich-item-renderer #content";
-const containerPath = "#contents ytd-rich-item-renderer";
+const containerPath = "#contents ytd-rich-item-renderer:not(ytd-rich-section-renderer *)";
+const videoPath = ":scope > #content, :scope > yt-lockup-view-model";
 const resumeOverlayPath = ".ytd-thumbnail-overlay-resume-playback-renderer";
 const resumeOverlayPath_new = ".ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment";
 const upcomingOverlayPath = "#time-status [aria-label=\"Upcoming\"]";
-const shortsXPath = "//div[contains(@class, \"section\") and @id=\"content\" and .//*[contains(text(),\"Shorts\")]]/..";
+const railPath = "ytd-rich-grid-renderer ytd-rich-section-renderer";
 
 const gridBoxPath = "ytd-rich-grid-renderer";
 
 function orchestrateRemoveWatched(request) {
 
-    // wipe out the shorts rail entirely if exists
-    document.evaluate(shortsXPath, document).iterateNext()?.remove();
+    // wipe rails if selected
+    if (request.hideRails) {
+        document.querySelectorAll(railPath).forEach(rail => rail.remove());
+    }
 
     let selectorsToRemove = [resumeOverlayPath, resumeOverlayPath_new];
     if (request.hideUpcoming) {
@@ -26,7 +29,7 @@ function orchestrateRemoveWatched(request) {
     // Remove watched videos and collect remaining ones
     let remainingVideos = [];
     visibleContainers.forEach(container => {
-        let video = container.querySelector("#content");
+        let video = container.querySelector(videoPath);
         if (video) {
             let shouldRemove = false;
             for (let path of selectorsToRemove) {
@@ -58,7 +61,7 @@ function orchestrateRemoveWatched(request) {
         visibleContainers.forEach((box, i) => {
             box.setAttribute("items-per-row", requestedColumnsString);
             // clear existing vid
-            let existingContent = box.querySelector("#content");
+            let existingContent = box.querySelector(videoPath);
             if (existingContent) {
                 existingContent.remove();
             }
@@ -70,7 +73,7 @@ function orchestrateRemoveWatched(request) {
     } else {
         visibleContainers.forEach((box, i) => {
             // clear existing vid
-            let existingContent = box.querySelector("#content");
+            let existingContent = box.querySelector(videoPath);
             if (existingContent) {
                 existingContent.remove();
             }

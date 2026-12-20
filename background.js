@@ -1,4 +1,4 @@
-let fallbackSettings = { hideUpcoming: false, requestedColumns: 3, applyCustomColumns: false };
+let fallbackSettings = { hideUpcoming: false, hideRails: true, requestedColumns: 3, applyCustomColumns: false };
 let settings = {};
 
 // TODO - add option to auto-fire on load
@@ -12,7 +12,7 @@ browser.browserAction.onClicked.addListener(
 
 async function setSettings(storedSettings) {
     if (storedSettings !== null) {
-        settings = storedSettings;
+        settings = { ...fallbackSettings, ...storedSettings };
         return Promise.resolve({ gotSettings: true });
     } else {
         return Promise.resolve({ gotSettings: false });
