@@ -4,6 +4,7 @@ const resumeOverlayPath = ".ytd-thumbnail-overlay-resume-playback-renderer";
 const resumeOverlayPath_new = ".ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment";
 const upcomingOverlayPath = "#time-status [aria-label=\"Upcoming\"]";
 const shortsXPath = "//div[contains(@class, \"section\") and @id=\"content\" and .//*[contains(text(),\"Shorts\")]]/..";
+const mostRelevantXPath = "//div[contains(@class, \"section\") and @id=\"content\" and .//*[contains(text(),\"Most relevant\")]]/..";
 
 const gridBoxPath = "ytd-rich-grid-renderer";
 
@@ -11,6 +12,9 @@ function orchestrateRemoveWatched(request) {
 
     // wipe out the shorts rail entirely if exists
     document.evaluate(shortsXPath, document).iterateNext()?.remove();
+
+    // wipe out the relevant rail entirely if exists
+    document.evaluate(mostRelevantXPath, document).iterateNext()?.remove();
 
     let selectorsToRemove = [resumeOverlayPath, resumeOverlayPath_new];
     if (request.hideUpcoming) {
