@@ -7,12 +7,82 @@ const upcomingOverlayPath = "#time-status [aria-label=\"Upcoming\"]";
 const railPath = "ytd-rich-grid-renderer ytd-rich-section-renderer";
 
 const gridBoxPath = "ytd-rich-grid-renderer";
+const gridBoxContentPath = ":scope > #contents";
+
+const refilterDelayMs = 750;
+let newVideoObserver = null;
+let refilterTimer = null;
+
+// make sure we get the actual page not an old one in background
+function findActiveGrid() {
+    return Array.from(document.querySelectorAll(gridBoxPath)).find(grid => grid.checkVisibility()) ?? null;
+}
+
+function stopWatchingForNewVideos() {
+    clearTimeout(refilterTimer);
+    newVideoObserver?.disconnect();
+    newVideoObserver = null;
+}
+
+function watchForNewVideos(request) {
+    stopWatchingForNewVideos();
+
+    let gridContents = findActiveGrid()?.querySelector(gridBoxContentPath);
+    if (!gridContents) {
+        console.warn("hideyt: no video grid found to watch for new videos");
+        return;
+    }
+    const observeOptions = { childList: true };
+
+    newVideoObserver = new MutationObserver(records => {
+        let anyAdded = records.some(record => Array.from(record.addedNodes).some(node => node.nodeType === Node.ELEMENT_NODE));
+        if (!anyAdded) {
+            return;
+        }
+        clearTimeout(refilterTimer);
+        refilterTimer = setTimeout(() => {
+            // grid belongs to a page we've since navigated away from - wait until it's shown again
+            if (!gridContents.checkVisibility()) {
+                return;
+            }
+            // a refilter only removes nodes (rails) and changes attributes, neither of which re-triggers this
+            orchestrateRemoveWatched(request);
+        }, refilterDelayMs);
+    });
+    newVideoObserver.observe(gridContents, observeOptions);
+}
+
+function handleRequest(request) {
+    stopWatchingForNewVideos();
+    orchestrateRemoveWatched(request);
+    if (request.refilterOnLoad) {
+        watchForNewVideos(request);
+    }
+}
+
+// mark boxes hidden by this extension
+const hiddenAttr = "data-hideyt-hidden";
+
+function ensureHideStyle() {
+    if (document.getElementById("hideyt-style")) {
+        return;
+    }
+    let style = document.createElement("style");
+    style.id = "hideyt-style";
+    style.textContent = `[${hiddenAttr}] { display: none !important; }`;
+    document.head.append(style);
+}
 
 function orchestrateRemoveWatched(request) {
+    let grid = findActiveGrid();
+    if (!grid) {
+        console.warn("hideyt: no video grid found");
+        return;
+    }
 
     // wipe rails if selected
     if (request.hideRails) {
-        document.querySelectorAll(railPath).forEach(rail => rail.remove());
+        grid.querySelectorAll(railPath).forEach(rail => rail.remove());
     }
 
     let selectorsToRemove = [resumeOverlayPath, resumeOverlayPath_new];
@@ -20,68 +90,24 @@ function orchestrateRemoveWatched(request) {
         selectorsToRemove.push(upcomingOverlayPath);
     }
 
-    // get all visible containers
-    let allContainers = Array.from(document.body.querySelectorAll(containerPath));
-    let visibleContainers = allContainers.filter(box => {
-        return box.checkVisibility() && box.offsetParent !== null;
-    });
-
-    // Remove watched videos and collect remaining ones
-    let remainingVideos = [];
-    visibleContainers.forEach(container => {
-        let video = container.querySelector(videoPath);
-        if (video) {
-            let shouldRemove = false;
-            for (let path of selectorsToRemove) {
-                if (video.querySelectorAll(path).length > 0) {
-                    shouldRemove = true;
-                    break;
-                }
-            }
-            
-            if (!shouldRemove) {
-                // filter out non-videos like the shorts rail and header
-                if (video.querySelectorAll("#menu-container").length === 0) {
-                    remainingVideos.push(video);
-                }
-            }
-        }
+    // reform the grid to evade youtube re-rendering in already-handled gridboxes
+    ensureHideStyle();
+    let containers = Array.from(grid.querySelectorAll(containerPath));
+    containers.forEach(box => {
+        let video = box.querySelector(videoPath);
+        let shouldHide = !!video && selectorsToRemove.some(path => video.querySelector(path));
+        box.toggleAttribute(hiddenAttr, shouldHide);
     });
 
     if (request.applyCustomColumns) {
         console.log(`setting columns to ${request.requestedColumns}`);
         let requestedColumnsString = String(request.requestedColumns);
-        let gridBox = document.querySelector(gridBoxPath);
-        if (gridBox) {
-            let flexStyle = gridBox.getAttribute("style");
+        let flexStyle = grid.getAttribute("style");
+        if (flexStyle) {
             flexStyle = flexStyle.replaceAll(/([a-zA-Z0-9\-]+): \d;/gi, `$1: ${requestedColumnsString};`);
-            gridBox.setAttribute("style", flexStyle);
+            grid.setAttribute("style", flexStyle);
         }
-        
-        visibleContainers.forEach((box, i) => {
-            box.setAttribute("items-per-row", requestedColumnsString);
-            // clear existing vid
-            let existingContent = box.querySelector(videoPath);
-            if (existingContent) {
-                existingContent.remove();
-            }
-            // Add new video if we have one
-            if (i < remainingVideos.length) {
-                box.insertAdjacentElement("afterbegin", remainingVideos[i]);
-            }
-        });
-    } else {
-        visibleContainers.forEach((box, i) => {
-            // clear existing vid
-            let existingContent = box.querySelector(videoPath);
-            if (existingContent) {
-                existingContent.remove();
-            }
-            // Add new video if we have one
-            if (i < remainingVideos.length) {
-                box.insertAdjacentElement("afterbegin", remainingVideos[i]);
-            }
-        });
+        containers.forEach(box => box.setAttribute("items-per-row", requestedColumnsString));
     }
 }
 
@@ -89,10 +115,10 @@ browser.runtime.onMessage.addListener((request) => {
     // Ensure everything has finished loading before firing
     if (document.readyState === 'loading' || document.readyState === 'interactive') {
         document.addEventListener("DOMContentLoaded", () => {
-            orchestrateRemoveWatched(request);
+            handleRequest(request);
         })
     } else {
-        orchestrateRemoveWatched(request);
+        handleRequest(request);
     }
     return Promise.resolve({ response: "success" });
 });
