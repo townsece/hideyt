@@ -1,4 +1,4 @@
-let fallbackSettings = { hideUpcoming: false, hideRails: true, requestedColumns: 3, applyCustomColumns: false };
+let fallbackSettings = { hideUpcoming: false, hideRails: true, refilterOnLoad: false,requestedColumns: 3, applyCustomColumns: false };
 let settings = {};
 
 // TODO - add option to auto-fire on load
@@ -48,5 +48,3 @@ async function handleError(e) {
     console.error(e);
     return Promise.resolve({ gotSettings: false });
 }
-
-// TODO - disable infinite scroll after removal - or handle pop-in
